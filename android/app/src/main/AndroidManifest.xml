@@ -42,7 +42,7 @@
     </queries>
     
     <application
-        android:label="musly"
+        android:label="${appLabel}"
         android:name=".MuslyApplication"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -113,6 +113,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <!-- Serves cover art to Android Auto as content:// URIs -->
+        <provider
+            android:name=".AlbumArtProvider"
+            android:authorities="${applicationId}.art"
+            android:exported="true" />
     </application>
     
     <queries>

@@ -1,0 +1,49 @@
+name: Android test build
+
+# Builds "Musly Test" (com.devid.musly.test), which installs next to the
+# official app. Runs on every push to a branch other than main/master, or by hand.
+on:
+  push:
+    branches-ignore: [main, master]
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: '3.47.7'
+
+jobs:
+  build-android-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run Android Auto tests
+        run: flutter test test/services/android_auto_art_uri_test.dart
+
+      - name: Build test APK (arm64)
+        run: >
+          flutter build apk --release
+          --target-platform android-arm64
+          --dart-define=MUSLY_TEST_BUILD=true
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: musly-test-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error

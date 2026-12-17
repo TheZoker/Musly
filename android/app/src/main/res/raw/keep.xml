@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Android Auto category icons are referenced only from Dart
+  (android.resource://com.devid.musly/drawable/ic_auto_*), which the
+  resource shrinker cannot see. Keep them in release builds.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_auto_*" />

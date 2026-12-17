@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'dart:ui' as ui;
@@ -576,7 +577,7 @@ class AndroidAutoService {
     return downloaded.take(_maxItemsPerCategory).map((song) {
       final localCover = _offlineService.getLocalCoverArtPath(song.id);
       final artUri = localCover != null && File(localCover).existsSync()
-          ? Uri.file(localCover)
+          ? _tryArtUri(Uri.file(localCover).toString())
           : _tryArtUri(lib.getCoverArtUrl(song.coverArt));
       return MediaItem(
         id: '$_prefixSong${song.id}',
@@ -899,17 +900,59 @@ class AndroidAutoService {
       title: item.title,
       artist: item.artist,
       album: item.album,
-      coverArt: item.artUri?.toString(),
+      coverArt: unwrapArtUri(item.artUri)?.toString(),
       duration: item.duration?.inSeconds,
     );
   }
 
+  /// Android application id. A test build (--dart-define=MUSLY_TEST_BUILD=true)
+  /// uses a separate id so it can be installed next to the official app;
+  /// android/app/build.gradle.kts applies the same switch.
+  static const String _androidAppId = bool.fromEnvironment('MUSLY_TEST_BUILD')
+      ? 'com.devid.musly.test'
+      : 'com.devid.musly';
+
+  /// Authority of AlbumArtProvider (android/app/.../AlbumArtProvider.kt).
+  static const String artProviderAuthority = '$_androidAppId.art';
+
+  /// Android Auto only loads artwork from local URIs (content:// or
+  /// android.resource://). On Android, http(s) and file:// cover URLs are
+  /// wrapped as content://com.devid.musly.art/<base64url(url)> and served by
+  /// AlbumArtProvider. Other URIs are returned unchanged.
   static Uri? _tryArtUri(String? url) {
     if (url == null || url.isEmpty) return null;
-    return Uri.tryParse(url);
+    final uri = Uri.tryParse(url);
+    if (uri == null || !Platform.isAndroid) return uri;
+    return wrapArtUri(uri);
+  }
+
+  @visibleForTesting
+  static Uri wrapArtUri(Uri uri) {
+    if (!const {'http', 'https', 'file'}.contains(uri.scheme)) return uri;
+    final encoded =
+        base64Url.encode(utf8.encode(uri.toString())).replaceAll('=', '');
+    return Uri(scheme: 'content', host: artProviderAuthority, path: '/$encoded');
+  }
+
+  /// Reverses [wrapArtUri]; returns [uri] unchanged if it is not wrapped.
+  @visibleForTesting
+  static Uri? unwrapArtUri(Uri? uri) {
+    if (uri == null ||
+        uri.scheme != 'content' ||
+        uri.host != artProviderAuthority ||
+        uri.pathSegments.isEmpty) {
+      return uri;
+    }
+    try {
+      final encoded = uri.pathSegments.last;
+      final padded = encoded.padRight((encoded.length + 3) ~/ 4 * 4, '=');
+      return Uri.tryParse(utf8.decode(base64Url.decode(padded)));
+    } catch (_) {
+      return uri;
+    }
   }
 
   static Uri _androidResourceUri(String drawableName) {
-    return Uri.parse('android.resource://com.devid.musly/drawable/$drawableName');
+    return Uri.parse('android.resource://$_androidAppId/drawable/$drawableName');
   }
 }

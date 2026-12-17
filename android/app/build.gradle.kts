@@ -7,6 +7,7 @@ plugins {
 
 import java.util.Properties
 import java.io.FileInputStream
+import java.util.Base64
 
 // Load keystore properties from key.properties if it exists
 val keystoreProperties = Properties()
@@ -15,6 +16,19 @@ val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
+
+// Test build that installs next to the official app:
+//   flutter run --release --dart-define=MUSLY_TEST_BUILD=true
+// Flutter passes --dart-define values to Gradle base64-encoded in "dart-defines".
+val dartDefines: Map<String, String> = (project.findProperty("dart-defines") as String?)
+    ?.split(",")
+    ?.mapNotNull { runCatching { String(Base64.getDecoder().decode(it)) }.getOrNull() }
+    ?.mapNotNull { entry: String ->
+        val parts = entry.split("=", limit = 2)
+        if (parts.size == 2) parts[0] to parts[1] else null
+    }
+    ?.toMap() ?: emptyMap()
+val isMuslyTestBuild = dartDefines["MUSLY_TEST_BUILD"] == "true"
 
 android {
     namespace = "com.devid.musly"
@@ -31,7 +45,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.devid.musly"
+        applicationId = if (isMuslyTestBuild) "com.devid.musly.test" else "com.devid.musly"
+        manifestPlaceholders["appLabel"] = if (isMuslyTestBuild) "Musly Test" else "musly"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
